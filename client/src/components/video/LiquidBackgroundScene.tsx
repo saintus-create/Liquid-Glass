@@ -2,13 +2,20 @@ import React, { useRef, useEffect, useState } from 'react';
 import * as THREE from 'three';
 import { motion } from 'framer-motion';
 
-// We import the background image
-import bgImage from '@/assets/images/abstract-gradient.png';
+// We import the background images
+import bgImageDark from '@/assets/images/abstract-gradient.png';
+import bgImageLight from '@/assets/images/abstract-gradient-light.png';
 
-export const LiquidBackgroundScene = () => {
+interface LiquidBackgroundProps {
+  mode?: 'light' | 'dark';
+  interactive?: boolean;
+}
+
+export const LiquidBackgroundScene = ({ mode = 'dark', interactive = true }: LiquidBackgroundProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const mouseRef = useRef(new THREE.Vector2(-1000, -1000));
   const [loaded, setLoaded] = useState(false);
+  const isDark = mode === 'dark';
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -25,7 +32,6 @@ export const LiquidBackgroundScene = () => {
     const width = window.innerWidth * window.devicePixelRatio;
     const height = window.innerHeight * window.devicePixelRatio;
 
-    // Use HalfFloatType for better compatibility across devices for render targets
     const renderTargetA = new THREE.WebGLRenderTarget(width, height, {
       format: THREE.RGBAFormat,
       type: THREE.HalfFloatType,
@@ -92,26 +98,28 @@ export const LiquidBackgroundScene = () => {
             pressure += delta * pVel;
             pVel -= 0.005 * delta * pressure;
             pVel *= 1.0 - 0.002 * delta;
-            pressure *= 0.999; // Damping
+            pressure *= 0.999;
 
             vec2 mouseUV = mouse / resolution;
             if(mouse.x > -100.0) {
                 float dist = distance(uv, mouseUV);
-                if(dist <= 0.03) {
-                    pressure += 2.0 * (1.0 - dist / 0.03);
+                if(dist <= 0.04) {
+                    pressure += 1.5 * (1.0 - dist / 0.04);
                 }
             }
 
-            // Add autonomous ambient ripples
-            float t = time * 0.8;
-            vec2 dropPos1 = vec2(sin(t * 1.3) * 0.3 + 0.5, cos(t * 0.8) * 0.3 + 0.5);
-            vec2 dropPos2 = vec2(cos(t * 0.9) * 0.4 + 0.5, sin(t * 1.1) * 0.4 + 0.5);
-            
-            if(distance(uv, dropPos1) <= 0.015) {
-                pressure += 0.5 * (1.0 - distance(uv, dropPos1) / 0.015);
-            }
-            if(distance(uv, dropPos2) <= 0.01) {
-                pressure += 0.4 * (1.0 - distance(uv, dropPos2) / 0.01);
+            // More dispersed ambient ripples
+            float t = time * 0.5;
+            for(int i = 0; i < 4; i++) {
+                float fi = float(i);
+                vec2 dropPos = vec2(
+                    sin(t * (1.1 + fi * 0.2) + fi * 1.5) * 0.35 + 0.5,
+                    cos(t * (0.8 + fi * 0.3) + fi * 2.0) * 0.35 + 0.5
+                );
+                float dist = distance(uv, dropPos);
+                if(dist <= 0.015) {
+                    pressure += 0.3 * (1.0 - dist / 0.015);
+                }
             }
 
             gl_FragColor = vec4(pressure, pVel, (p_right - p_left) / 2.0, (p_up - p_down) / 2.0);
@@ -140,31 +148,25 @@ export const LiquidBackgroundScene = () => {
 
         void main() {
             vec4 data = texture2D(textureA, vUv);
-            vec2 distortion = 0.2 * data.zw; // Refraction strength
+            vec2 distortion = 0.15 * data.zw;
             
-            // Background image lookup with chromatic aberration
-            float r = texture2D(textureB, vUv + distortion + vec2(0.002)).r;
+            float r = texture2D(textureB, vUv + distortion + vec2(0.0015)).r;
             float g = texture2D(textureB, vUv + distortion).g;
-            float b = texture2D(textureB, vUv + distortion - vec2(0.002)).b;
+            float b = texture2D(textureB, vUv + distortion - vec2(0.0015)).b;
             vec4 color = vec4(r, g, b, 1.0);
 
-            // Compute normals for specular highlighting
             vec3 normal = normalize(vec3(-data.z * 2.0, 0.5, -data.w * 2.0));
             vec3 lightDir = normalize(vec3(-3.0, 10.0, 3.0));
-            float specular = pow(max(0.0, dot(normal, lightDir)), 80.0) * 2.0;
+            float specular = pow(max(0.0, dot(normal, lightDir)), 60.0) * 1.8;
 
-            // Optional subtle blue/cyan tint to specular highlights
-            vec3 specColor = vec3(0.8, 0.9, 1.0) * specular;
-
-            gl_FragColor = vec4(color.rgb + specColor, 1.0);
+            gl_FragColor = vec4(color.rgb + vec3(specular), 1.0);
         }
       `,
       transparent: true,
     });
 
-    // Texture loader for background
     const loader = new THREE.TextureLoader();
-    loader.load(bgImage, (tex) => {
+    loader.load(isDark ? bgImageDark : bgImageLight, (tex) => {
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
       displayMaterial.uniforms.textureB.value = tex;
@@ -182,130 +184,83 @@ export const LiquidBackgroundScene = () => {
     let rtB = renderTargetB;
     let frame = 0;
     let animationId: number;
-
     const clock = new THREE.Clock();
 
     const render = () => {
       const elapsed = clock.getElapsedTime();
-      
-      // Simulate Step
       simulationMaterial.uniforms.textureA.value = rtA.texture;
       simulationMaterial.uniforms.frame.value = frame;
       simulationMaterial.uniforms.time.value = elapsed;
-      
       renderer.setRenderTarget(rtB);
       renderer.render(simScene, camera);
-
-      // Display Step
       displayMaterial.uniforms.textureA.value = rtB.texture;
-      displayMaterial.uniforms.time.value = elapsed;
-      
       renderer.setRenderTarget(null);
       renderer.render(scene, camera);
-
-      // Ping-pong buffers swap
       const temp = rtA;
       rtA = rtB;
       rtB = temp;
-
       frame++;
       animationId = requestAnimationFrame(render);
     };
 
     render();
 
-    const handleResize = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      renderer.setSize(w, h);
-      
-      const dpr = Math.min(window.devicePixelRatio, 2);
-      const pw = w * dpr;
-      const ph = h * dpr;
-      
-      rtA.setSize(pw, ph);
-      rtB.setSize(pw, ph);
-      simulationMaterial.uniforms.resolution.value.set(pw, ph);
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!interactive) return;
+      mouseRef.current.x = e.clientX * window.devicePixelRatio;
+      mouseRef.current.y = (window.innerHeight - e.clientY) * window.devicePixelRatio;
     };
 
-    window.addEventListener('resize', handleResize);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!interactive || e.touches.length === 0) return;
+      mouseRef.current.x = e.touches[0].clientX * window.devicePixelRatio;
+      mouseRef.current.y = (window.innerHeight - e.touches[0].clientY) * window.devicePixelRatio;
+    };
 
-    // Auto-swirl effect for video
-    const moveInterval = setInterval(() => {
-        const time = Date.now() * 0.001;
-        const cx = window.innerWidth / 2;
-        const cy = window.innerHeight / 2;
-        const rx = window.innerWidth * 0.4;
-        const ry = window.innerHeight * 0.4;
-        
-        // Simulating figure-8 motion
-        mouseRef.current.x = (cx + Math.sin(time * 1.5) * rx) * window.devicePixelRatio;
-        mouseRef.current.y = (cy + Math.sin(time * 3.0) * ry * 0.5) * window.devicePixelRatio;
-    }, 16);
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('touchmove', handleTouchMove);
 
     return () => {
       cancelAnimationFrame(animationId);
-      clearInterval(moveInterval);
-      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('touchmove', handleTouchMove);
       renderer.dispose();
       rtA.dispose();
       rtB.dispose();
-      if (container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement);
-      }
     };
-  }, []);
+  }, [mode, interactive]);
 
   return (
     <motion.div 
-      className="absolute inset-0 w-full h-full bg-black overflow-hidden"
+      className={`absolute inset-0 w-full h-full ${isDark ? 'bg-black' : 'bg-white'} overflow-hidden`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.5 }}
     >
-      {/* Background container for ThreeJS canvas */}
       <motion.div 
         ref={containerRef} 
         initial={{ opacity: 0 }}
         animate={{ opacity: loaded ? 1 : 0 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 2 }}
+        transition={{ duration: 1.5 }}
         className="absolute inset-0 w-full h-full" 
       />
       
-      {/* Foreground typographic layer */}
       <div className="absolute inset-0 flex flex-col justify-center items-center pointer-events-none z-10 p-10">
         <motion.div
           initial={{ opacity: 0, scale: 0.9, filter: 'blur(20px)' }}
           animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-          exit={{ opacity: 0, scale: 0.9, filter: 'blur(20px)' }}
-          transition={{ duration: 2, ease: [0.16, 1, 0.3, 1], delay: 0.5 }}
-          className="text-center relative"
+          exit={{ opacity: 0, scale: 1.1, filter: 'blur(20px)' }}
+          transition={{ duration: 1.5, ease: [0.16, 1, 0.3, 1], delay: 0.2 }}
+          className="text-center"
         >
-          {/* Main title with blend mode for depth */}
-          <h1 className="text-white font-display text-[12vw] leading-none font-bold tracking-tighter uppercase mix-blend-overlay opacity-90 drop-shadow-2xl">
-            Liquid
+          <h1 className={`${isDark ? 'text-white' : 'text-black'} font-display text-[12vw] leading-none font-bold tracking-tighter uppercase mix-blend-difference opacity-90`}>
+            {mode === 'dark' ? 'Midnight' : 'Daylight'}
           </h1>
-          {/* Subtitle with gradient */}
-          <h1 className="text-transparent bg-clip-text bg-gradient-to-r from-blue-300 to-purple-400 font-display text-[12vw] leading-none font-bold tracking-tighter uppercase drop-shadow-2xl mt-[-2vw]">
-            Glass
+          <h1 className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 font-display text-[12vw] leading-none font-bold tracking-tighter uppercase mt-[-2vw]">
+            Flow
           </h1>
-        </motion.div>
-        
-        {/* Supporting text staggered */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: 30 }}
-          transition={{ duration: 1.5, delay: 1.5, ease: "easeOut" }}
-          className="mt-12 flex gap-4 items-center"
-        >
-          <div className="w-12 h-[1px] bg-white/50" />
-          <p className="text-white/80 font-mono text-sm tracking-[0.3em] uppercase">
-            WebGL Fluid Dynamics
-          </p>
-          <div className="w-12 h-[1px] bg-white/50" />
         </motion.div>
       </div>
     </motion.div>

@@ -5,7 +5,8 @@ import { useVideoPlayer } from '@/lib/video';
 import { LiquidBackgroundScene } from './LiquidBackgroundScene';
 
 const SCENE_DURATIONS = {
-  liquid: 15000,
+  dark: 8000,
+  light: 8000,
 };
 
 export default function VideoTemplate() {
@@ -17,10 +18,12 @@ export default function VideoTemplate() {
     <div
       className="w-full h-screen overflow-hidden relative bg-black"
     >
-      {/* mode="wait" = sequential, "sync" = simultaneous, "popLayout" = new snaps in while old animates out */}
       <AnimatePresence mode="wait">
         {currentScene === 0 && (
-          <LiquidBackgroundScene key="liquid" />
+          <LiquidBackgroundScene key="dark" mode="dark" interactive={true} />
+        )}
+        {currentScene === 1 && (
+          <LiquidBackgroundScene key="light" mode="light" interactive={true} />
         )}
       </AnimatePresence>
     </div>
