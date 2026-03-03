@@ -2,10 +2,10 @@
 
 import { AnimatePresence } from 'framer-motion';
 import { useVideoPlayer } from '@/lib/video';
-import { ReplitLoadingScene } from './ReplitLoadingScene';
+import { LiquidBackgroundScene } from './LiquidBackgroundScene';
 
 const SCENE_DURATIONS = {
-  loading: 99999999,
+  liquid: 15000,
 };
 
 export default function VideoTemplate() {
@@ -15,14 +15,12 @@ export default function VideoTemplate() {
 
   return (
     <div
-      className="w-full h-screen overflow-hidden relative"
-      style={{ backgroundColor: 'var(--color-bg-light)' }}
+      className="w-full h-screen overflow-hidden relative bg-black"
     >
       {/* mode="wait" = sequential, "sync" = simultaneous, "popLayout" = new snaps in while old animates out */}
-      <AnimatePresence>
-        {/* Replace this with your scenes */}
+      <AnimatePresence mode="wait">
         {currentScene === 0 && (
-          <ReplitLoadingScene key="loading" />
+          <LiquidBackgroundScene key="liquid" />
         )}
       </AnimatePresence>
     </div>
