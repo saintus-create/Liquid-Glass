@@ -3,10 +3,12 @@
 import { AnimatePresence } from 'framer-motion';
 import { useVideoPlayer } from '@/lib/video';
 import { LiquidBackgroundScene } from './LiquidBackgroundScene';
+import { CardShowcaseScene } from './CardShowcaseScene';
 
 const SCENE_DURATIONS = {
-  dark: 8000,
-  light: 8000,
+  dark: 6000,
+  light: 6000,
+  showcase: 8000,
 };
 
 export default function VideoTemplate() {
@@ -24,6 +26,9 @@ export default function VideoTemplate() {
         )}
         {currentScene === 1 && (
           <LiquidBackgroundScene key="light" mode="light" interactive={true} />
+        )}
+        {currentScene === 2 && (
+          <CardShowcaseScene key="showcase" />
         )}
       </AnimatePresence>
     </div>
